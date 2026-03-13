@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mcp-server-azure"
+version = "0.1.0"
+description = "MCP server for read-only SQL queries against SQL Server and Azure SQL databases."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.26.0",
+    "sqlalchemy>=2.0.48",
+    "pyodbc>=5.3.0",
+    "python-dotenv>=1.2.2",
+    "azure-identity>=1.25.2",
+]
+
+# Run with: python -m mcp_server_azure
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+]
