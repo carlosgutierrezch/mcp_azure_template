@@ -15,6 +15,8 @@ dependencies = [
     "pyodbc>=5.3.0",
     "python-dotenv>=1.2.2",
     "azure-identity>=1.25.2",
+    "PyJWT[crypto]>=2.8.0",
+    "uvicorn>=0.30.0",
 ]
 
 # Run with: python -m mcp_server_azure

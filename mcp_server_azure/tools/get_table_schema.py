@@ -1,10 +1,12 @@
 import json
 import logging
 from sqlalchemy import text
+from ..auth import require_scopes
 from .common import _error_response, _execute_and_fetch, _parse_table_name, get_azure_engine
 
 logger = logging.getLogger(__name__)
 
+@require_scopes("schema:read")
 async def get_table_schema(table_name: str) -> str:
     """
     Get schema information for a specific table.

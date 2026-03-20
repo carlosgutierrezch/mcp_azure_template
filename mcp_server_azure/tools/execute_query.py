@@ -1,5 +1,6 @@
 import logging
 from sqlalchemy import text
+from ..auth import require_scopes
 from .common import (
     DEFAULT_QUERY_TIMEOUT_SECONDS,
     MAX_RESULT_ROWS,
@@ -13,6 +14,7 @@ from .common import (
 logger = logging.getLogger(__name__)
 
 
+@require_scopes("query:read")
 async def execute_query(query: str) -> str:
     """
     Execute a read-only SQL query against the ET Azure SQL database.

@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c \"from mcp.server.auth.settings import AuthSettings; import inspect; sig = inspect.signature\\(AuthSettings\\); print\\(sig\\)\")"
+    ]
+  }
+}

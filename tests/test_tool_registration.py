@@ -32,7 +32,7 @@ class ToolRegistrationTests(unittest.TestCase):
     def test_expected_tool_list(self):
         self.assertEqual(
             TOOLS_INIT.TOOL_MODULES,
-            ["execute_query", "get_tables", "get_table_schema"],
+            ["execute_query", "get_tables", "get_table_schema", "get_user_assignments"],
         )
 
     def test_register_all_tools_calls_each_module_register(self):

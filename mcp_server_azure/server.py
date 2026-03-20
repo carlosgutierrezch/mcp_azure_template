@@ -4,19 +4,57 @@ MCP Server Azure entrypoint.
 Single-file bootstrap:
 - creates FastMCP server
 - registers tools package
-- runs stdio transport
+- supports stdio (default) and streamable-http transports
+- configures Auth0 JWT validation when running over HTTP
 
 Usage:
     python -m mcp_server_azure
 """
+
 import importlib
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from mcp.server.fastmcp import FastMCP
 
-mcp = FastMCP("mcp-sql-server")
+_transport = os.getenv("MCP_TRANSPORT", "stdio")
+
+
+def _build_mcp() -> FastMCP:
+    """Build FastMCP instance with optional auth for HTTP transport."""
+    if _transport == "streamable-http":
+        from mcp.server.auth.settings import AuthSettings
+        from .auth import Auth0TokenVerifier
+
+        domain = os.environ["AUTH0_DOMAIN"]
+        audience = os.environ["AUTH0_AUDIENCE"]
+        port = int(os.getenv("MCP_PORT", "8080"))
+
+        token_verifier = Auth0TokenVerifier(domain, audience)
+        auth_settings = AuthSettings(
+            issuer_url=f"https://{domain}/",
+            resource_server_url=f"http://localhost:{port}",
+            required_scopes=["query:read", "schema:read", "hr:read", "admin"],
+        )
+
+        return FastMCP(
+            "mcp-sql-server",
+            auth=auth_settings,
+            token_verifier=token_verifier,
+            host="0.0.0.0",
+            port=port,
+        )
+
+    return FastMCP("mcp-sql-server")
+
+
+mcp = _build_mcp()
 
 _tools_module = importlib.import_module(f"{__package__}.tools")
 _tools_module.register_all_tools(mcp)
 
 if __name__ == "__main__":
-    mcp.run(transport="stdio")
+    mcp.run(transport=_transport)

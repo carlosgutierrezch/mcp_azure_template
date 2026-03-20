@@ -2,6 +2,7 @@ import logging
 
 from sqlalchemy import text
 
+from ..auth import require_scopes
 from .common import (
     DEFAULT_QUERY_TIMEOUT_SECONDS,
     MAX_RESULT_ROWS,
@@ -14,6 +15,7 @@ from .common import (
 logger = logging.getLogger(__name__)
 
 
+@require_scopes("hr:read")
 async def get_user_assignments(under_pct: int = 100) -> str:
     """
     Get users (ilitios) whose total active dedication across active projects
