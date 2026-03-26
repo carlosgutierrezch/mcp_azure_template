@@ -6,7 +6,7 @@ from .common import _error_response, get_azure_engine
 
 logger = logging.getLogger(__name__)
 
-@require_scopes("schema:read")
+@require_scopes("schema.read")
 async def get_tables() -> str:
     """
     Get list of all tables in the ET database.

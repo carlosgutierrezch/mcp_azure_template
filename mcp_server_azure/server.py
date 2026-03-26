@@ -5,7 +5,7 @@ Single-file bootstrap:
 - creates FastMCP server
 - registers tools package
 - supports stdio (default) and streamable-http transports
-- configures Auth0 JWT validation when running over HTTP
+- configures Entra ID JWT validation when running over HTTP
 
 Usage:
     python -m mcp_server_azure
@@ -27,17 +27,18 @@ def _build_mcp() -> FastMCP:
     """Build FastMCP instance with optional auth for HTTP transport."""
     if _transport == "streamable-http":
         from mcp.server.auth.settings import AuthSettings
-        from .auth import Auth0TokenVerifier
+        from .auth import EntraTokenVerifier
 
-        domain = os.environ["AUTH0_DOMAIN"]
-        audience = os.environ["AUTH0_AUDIENCE"]
+        tenant_id = os.environ["ENTRA_TENANT_ID"]
+        client_id = os.environ["ENTRA_CLIENT_ID"]
         port = int(os.getenv("MCP_PORT", "8080"))
+        public_url = os.getenv("MCP_PUBLIC_URL", f"https://localhost:{port}")
 
-        token_verifier = Auth0TokenVerifier(domain, audience)
+        token_verifier = EntraTokenVerifier(tenant_id, client_id)
         auth_settings = AuthSettings(
-            issuer_url=f"https://{domain}/",
-            resource_server_url=f"http://localhost:{port}",
-            required_scopes=["query:read", "schema:read", "hr:read", "admin"],
+            issuer_url=f"https://login.microsoftonline.com/{tenant_id}/v2.0",
+            resource_server_url=public_url,
+            required_scopes=[],
         )
 
         return FastMCP(

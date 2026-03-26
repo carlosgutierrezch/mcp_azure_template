@@ -1,11 +1,11 @@
 """
-Auth0 JWT verification for MCP Server.
+Microsoft Entra ID JWT verification for MCP Server.
 
 Implements the TokenVerifier protocol from the MCP SDK to validate
-Auth0-issued JWTs. Also provides a `require_scopes` decorator for
+Entra ID-issued JWTs. Also provides a `require_scopes` decorator for
 per-tool authorization enforcement.
 
-Pattern: Resource Server Only — Auth0 handles login/tokens,
+Pattern: Resource Server Only — Entra ID handles login/tokens,
 we only validate JWTs.
 """
 
@@ -24,17 +24,23 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 logger = logging.getLogger(__name__)
 
 
-class Auth0TokenVerifier:
-    """Verifies Auth0-issued JWTs using JWKS public keys.
+class EntraTokenVerifier:
+    """Verifies Entra ID-issued JWTs using JWKS public keys.
 
     Implements the MCP SDK ``TokenVerifier`` protocol.
     """
 
-    def __init__(self, domain: str, audience: str):
-        self.domain = domain
-        self.audience = audience
-        self.issuer = f"https://{domain}/"
-        self.jwks_url = f"https://{domain}/.well-known/jwks.json"
+    def __init__(self, tenant_id: str, client_id: str):
+        self.tenant_id = tenant_id
+        self.client_id = client_id
+        # Accept both v1.0 and v2.0 issuer formats from Entra ID.
+        self.valid_issuers = [
+            f"https://login.microsoftonline.com/{tenant_id}/v2.0",
+            f"https://sts.windows.net/{tenant_id}/",
+        ]
+        self.jwks_url = (
+            f"https://login.microsoftonline.com/{tenant_id}/discovery/v2.0/keys"
+        )
         self.jwks_client = PyJWKClient(self.jwks_url, cache_keys=True)
 
     async def verify_token(self, token: str) -> AccessToken | None:
@@ -45,17 +51,13 @@ class Auth0TokenVerifier:
                 token,
                 signing_key.key,
                 algorithms=["RS256"],
-                audience=self.audience,
-                issuer=self.issuer,
+                audience=self.client_id,
+                issuer=self.valid_issuers,
             )
 
-            # Auth0 puts scopes in "scope" (space-separated string)
-            # and/or "permissions" (array) depending on the flow.
-            scopes: list[str] = []
-            if "scope" in payload:
-                scopes = payload["scope"].split()
-            if "permissions" in payload:
-                scopes = list(set(scopes) | set(payload["permissions"]))
+            # Entra ID puts roles in the "roles" claim (array of strings)
+            # when the user has been assigned App Roles via the Enterprise App.
+            scopes: list[str] = payload.get("roles", [])
 
             client_id = payload.get("azp") or payload.get("sub", "unknown")
             expires_at = payload.get("exp")

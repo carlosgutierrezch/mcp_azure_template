@@ -6,7 +6,7 @@ from .common import _error_response, _execute_and_fetch, _parse_table_name, get_
 
 logger = logging.getLogger(__name__)
 
-@require_scopes("schema:read")
+@require_scopes("schema.read")
 async def get_table_schema(table_name: str) -> str:
     """
     Get schema information for a specific table.

@@ -18,17 +18,16 @@ def _make_access_token(scopes):
     )
 
 
-@require_scopes("query:read")
+@require_scopes("query.read")
 async def _dummy_tool(value: str = "ok") -> str:
     return value
 
 
-@require_scopes("schema:read")
+@require_scopes("schema.read")
 async def _another_tool() -> str:
     return "schema"
 
 
-@pytest.mark.asyncio
 async def test_no_token_allows_execution():
     """Stdio mode — no auth context, should pass through."""
     with patch("mcp_server_azure.auth.get_access_token", return_value=None):
@@ -36,15 +35,13 @@ async def test_no_token_allows_execution():
     assert result == "hello"
 
 
-@pytest.mark.asyncio
 async def test_sufficient_scopes_allows_execution():
-    token = _make_access_token(["query:read", "schema:read"])
+    token = _make_access_token(["query.read", "schema.read"])
     with patch("mcp_server_azure.auth.get_access_token", return_value=token):
         result = await _dummy_tool("works")
     assert result == "works"
 
 
-@pytest.mark.asyncio
 async def test_admin_scope_bypasses_all():
     token = _make_access_token(["admin"])
     with patch("mcp_server_azure.auth.get_access_token", return_value=token):
@@ -52,17 +49,15 @@ async def test_admin_scope_bypasses_all():
     assert result == "admin-ok"
 
 
-@pytest.mark.asyncio
 async def test_insufficient_scopes_returns_forbidden():
-    token = _make_access_token(["hr:read"])
+    token = _make_access_token(["hr.read"])
     with patch("mcp_server_azure.auth.get_access_token", return_value=token):
         result = await _dummy_tool()
     parsed = json.loads(result)
     assert parsed["code"] == "FORBIDDEN"
-    assert "query:read" in parsed["error"]
+    assert "query.read" in parsed["error"]
 
 
-@pytest.mark.asyncio
 async def test_empty_scopes_returns_forbidden():
     token = _make_access_token([])
     with patch("mcp_server_azure.auth.get_access_token", return_value=token):
@@ -71,7 +66,6 @@ async def test_empty_scopes_returns_forbidden():
     assert parsed["code"] == "FORBIDDEN"
 
 
-@pytest.mark.asyncio
 async def test_decorator_preserves_function_name():
     assert _dummy_tool.__name__ == "_dummy_tool"
     assert _another_tool.__name__ == "_another_tool"
