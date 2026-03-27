@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 import struct
@@ -24,6 +25,7 @@ AZURE_POOL_RECYCLE_SECONDS = int(os.getenv("AZURE_POOL_RECYCLE_SECONDS", "2700")
 
 # Global engine instance (singleton pattern)
 _engine: Optional[Engine] = None
+_engine_lock = asyncio.Lock()
 
 
 def _build_odbc_conn_str(conn_params: dict[str, str]) -> str:
@@ -31,26 +33,30 @@ def _build_odbc_conn_str(conn_params: dict[str, str]) -> str:
 
 
 async def get_azure_engine() -> Engine:
-    """
-    Create or return existing SQLAlchemy engine (singleton pattern).
+    """Create or return existing SQLAlchemy engine (singleton pattern).
+
+    Uses an asyncio lock to prevent duplicate engine creation
+    when multiple coroutines race on first access.
     """
     global _engine
 
     if _engine is not None:
         return _engine
 
-    try:
-        _engine = _create_local_engine() if LOCAL_DB else _create_azure_engine()
-        return _engine
-    except Exception as e:
-        connection_type = "local SQL Server" if LOCAL_DB else "Azure SQL Database"
-        raise Exception(f"Failed to create {connection_type} engine") from e
+    async with _engine_lock:
+        if _engine is not None:
+            return _engine
+
+        try:
+            _engine = _create_local_engine() if LOCAL_DB else _create_azure_engine()
+            return _engine
+        except Exception as e:
+            connection_type = "local SQL Server" if LOCAL_DB else "Azure SQL Database"
+            raise RuntimeError(f"Failed to create {connection_type} engine") from e
 
 
 def _create_local_engine() -> Engine:
-    """
-    Create a SQLAlchemy engine for local SQL Server using Windows authentication.
-    """
+    """Create a SQLAlchemy engine for local SQL Server using Windows authentication."""
     if not SERVER_NAME or not DATABASE_NAME:
         raise ValueError("Missing local SQL configuration: AZURE_SQL_SERVER/AZURE_SQL_DATABASE")
 
@@ -74,9 +80,7 @@ def _create_local_engine() -> Engine:
 
 
 def _create_azure_engine() -> Engine:
-    """
-    Create SQLAlchemy engine for Azure SQL with token refreshed on each new DBAPI connection.
-    """
+    """Create SQLAlchemy engine for Azure SQL with token refreshed on each new DBAPI connection."""
     if not SERVER_NAME or not DATABASE_NAME:
         raise ValueError("Missing Azure SQL configuration: AZURE_SQL_SERVER/AZURE_SQL_DATABASE")
 

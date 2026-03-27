@@ -1,6 +1,8 @@
 import logging
 from sqlalchemy import text
+from mcp.server.auth.middleware.auth_context import get_access_token
 from ..auth import require_scopes
+from ..table_policy import enforce_table_policy
 from .common import (
     DEFAULT_QUERY_TIMEOUT_SECONDS,
     MAX_RESULT_ROWS,
@@ -27,6 +29,14 @@ async def execute_query(query: str) -> str:
     """
     try:
         safe_query = _validate_read_only_query(query)
+
+        # Table-level access control
+        token = get_access_token()
+        scopes = token.scopes if token else None
+        policy_error = enforce_table_policy(safe_query, scopes)
+        if policy_error:
+            return policy_error
+
         engine = await get_azure_engine()
         
         with engine.connect() as connection:

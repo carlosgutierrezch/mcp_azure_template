@@ -29,8 +29,14 @@ def _build_mcp() -> FastMCP:
         from mcp.server.auth.settings import AuthSettings
         from .auth import EntraTokenVerifier
 
-        tenant_id = os.environ["ENTRA_TENANT_ID"]
-        client_id = os.environ["ENTRA_CLIENT_ID"]
+        tenant_id = os.environ.get("ENTRA_TENANT_ID")
+        client_id = os.environ.get("ENTRA_CLIENT_ID")
+        if not tenant_id or not client_id:
+            missing = [v for v in ("ENTRA_TENANT_ID", "ENTRA_CLIENT_ID")
+                       if not os.environ.get(v)]
+            raise ValueError(
+                f"HTTP transport requires environment variable(s): {', '.join(missing)}"
+            )
         port = int(os.getenv("MCP_PORT", "8080"))
         public_url = os.getenv("MCP_PUBLIC_URL", f"https://localhost:{port}")
 

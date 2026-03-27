@@ -58,7 +58,7 @@ def test_http_transport_without_tenant_id_raises():
         original_transport = srv_mod._transport
         srv_mod._transport = "streamable-http"
 
-        with pytest.raises(KeyError):
+        with pytest.raises(ValueError, match="ENTRA_TENANT_ID"):
             srv_mod._build_mcp()
 
         srv_mod._transport = original_transport

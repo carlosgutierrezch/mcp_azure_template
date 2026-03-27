@@ -57,7 +57,11 @@ class EntraTokenVerifier:
 
             # Entra ID puts roles in the "roles" claim (array of strings)
             # when the user has been assigned App Roles via the Enterprise App.
-            scopes: list[str] = payload.get("roles", [])
+            raw_roles = payload.get("roles", [])
+            if not isinstance(raw_roles, list):
+                logger.warning("Token 'roles' claim is not a list: %s", type(raw_roles).__name__)
+                raw_roles = []
+            scopes: list[str] = [r for r in raw_roles if isinstance(r, str)]
 
             client_id = payload.get("azp") or payload.get("sub", "unknown")
             expires_at = payload.get("exp")

@@ -1,24 +1,14 @@
-import importlib
 import json
 import logging
 import os
 import re
-from typing import Tuple
 
-# Constants for query limits
-MAX_QUERY_LIMIT = 100
-MAX_SAMPLE_LIMIT = 100
-MAX_BATCH_SIZE = 1000
+from ..connection_engine import get_azure_engine  # noqa: F401 — re-exported for tools
+
 MAX_RESULT_ROWS = int(os.getenv("MAX_RESULT_ROWS", "1000"))
 FETCH_BATCH_SIZE = int(os.getenv("FETCH_BATCH_SIZE", "200"))
 DEFAULT_QUERY_TIMEOUT_SECONDS = int(os.getenv("QUERY_TIMEOUT_SECONDS", "30"))
 
-# Load connection helpers from server connection module.
-_base_package = __package__.rsplit('.', 1)[0] if __package__ and '.' in __package__ else ''
-_connection_module = importlib.import_module(
-    f"{_base_package}.connection_engine" if _base_package else "connection_engine"
-)
-get_azure_engine = _connection_module.get_azure_engine
 logger = logging.getLogger(__name__)
 
 _READ_ONLY_BLOCKED_KEYWORDS = re.compile(
@@ -38,6 +28,37 @@ def _remove_sql_comments_and_literals(query: str) -> str:
     without_line_comments = re.sub(r"--.*?$", " ", without_block_comments, flags=re.MULTILINE)
     without_literals = re.sub(r"'(?:''|[^'])*'", "''", without_line_comments)
     return without_literals
+
+
+_CTE_NAME_RE = re.compile(
+    r"(?:\bWITH\b|,)\s*([A-Za-z_][A-Za-z0-9_]*)\s+AS\s*\(",
+    flags=re.IGNORECASE,
+)
+
+_TABLE_REF_RE = re.compile(
+    r"(?:\bFROM\b|\bJOIN\b)\s+"
+    r"(?:([A-Za-z_][A-Za-z0-9_]*)\.)?([A-Za-z_][A-Za-z0-9_]*)",
+    flags=re.IGNORECASE,
+)
+
+
+def _extract_table_references(sql: str) -> set[str]:
+    """Extract table references from a read-only SQL query.
+
+    Returns a set of lowercased ``schema.table`` strings.  Tables without
+    an explicit schema default to ``dbo`` (matching ``_parse_table_name``).
+    CTE names defined in WITH clauses are excluded.
+    """
+    sanitized = _remove_sql_comments_and_literals(sql)
+    cte_names = {m.group(1).lower() for m in _CTE_NAME_RE.finditer(sanitized)}
+
+    tables: set[str] = set()
+    for m in _TABLE_REF_RE.finditer(sanitized):
+        schema = (m.group(1) or "dbo").lower()
+        table = m.group(2).lower()
+        if table not in cte_names:
+            tables.add(f"{schema}.{table}")
+    return tables
 
 
 def _validate_read_only_query(query: str) -> str:
@@ -95,7 +116,7 @@ def _validate_identifier(identifier: str, identifier_name: str = "identifier") -
     return token
 
 
-def _parse_table_name(table_name: str) -> Tuple[str, str]:
+def _parse_table_name(table_name: str) -> tuple[str, str]:
     """
     Parse table name into (schema, table), defaulting schema to dbo.
     """
@@ -106,45 +127,6 @@ def _parse_table_name(table_name: str) -> Tuple[str, str]:
 
     return "dbo", _validate_identifier(table_name, "table")
 
-
-def _quote_identifier(identifier: str) -> str:
-    """
-    Quote validated identifier for SQL Server syntax.
-    """
-
-    return f"[{identifier}]"
-
-
-def _build_qualified_table_name(table_name: str) -> Tuple[str, str, str]:
-    """
-    Build quoted table reference from schema.table input.
-    """
-
-    schema, table = _parse_table_name(table_name)
-    qualified = f"{_quote_identifier(schema)}.{_quote_identifier(table)}"
-    return schema, table, qualified
-
-def _validate_limit(limit: int, max_limit: int) -> int:
-    """
-    Validate and constrain a limit value within acceptable bounds.
-    Ensures that the provided limit is at least 1 and does not exceed the 
-    specified maximum limit.
-    Args:
-        limit: The limit value to validate.
-        max_limit: The maximum allowed limit value.
-    Returns:
-        An integer representing the validated limit, constrained between 
-        1 (inclusive) and max_limit (inclusive).
-    Example:
-        >>> _validate_limit(5, 10)
-        5
-        >>> _validate_limit(0, 10)
-        1
-        >>> _validate_limit(15, 10)
-        10
-    """
-    
-    return min(max(1, limit), max_limit)
 
 
 def _execute_and_fetch(connection, query, params=None):
@@ -189,8 +171,7 @@ def _execute_and_fetch_limited(
         try:
             exec_connection = connection.execution_options(timeout=query_timeout_seconds)
         except Exception:
-            # Some dialects may ignore/deny timeout execution options.
-            pass
+            logger.debug("Dialect does not support timeout execution option", exc_info=True)
 
     result = exec_connection.execute(query, params or {})
     columns = list(result.keys())
